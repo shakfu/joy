@@ -111,3 +111,28 @@ test_var 100 equal.
 
 (* Bindings survive garbage collection inside the action *)
 [[7 8] 9] [[h : t]] [200000 [[1 2 3] pop] times h t] match [9] equal swap [7 8] equal and.
+
+(* Lexical scope: a called definition does not see the binding *)
+[] unstack.
+DEFINE m_v == 99; m_ff == m_v.
+5 [m_v] [m_ff] match 99 equal.
+
+(* Lexical scope: an escaping quotation keeps the binding *)
+[] unstack.
+5 [mq] [[mq]] match i 5 equal.
+
+(* An inner pattern shadows an outer let name: no pinning *)
+[] unstack.
+1 [n] [7 [n] [n] match] let 7 equal.
+
+(* The outer name is visible again after the inner match *)
+[] unstack.
+1 [n] [2 [n] [n] match n +] let 3 equal.
+
+(* A let inside an action shadows the pattern variable *)
+[] unstack.
+1 [n] [2 [n] [n] let n +] match 3 equal.
+
+(* For the symbol itself, use intern *)
+[] unstack.
+5 [n] ["n" intern name] match "n" equal.

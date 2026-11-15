@@ -254,6 +254,15 @@ DEFINE pyth == [a b] [a a * b b * + sqrt] let.
 
 **Note:** Names must be user symbols, not builtins (`i` and `x` are reserved; other letters work fine).
 
+Scope is lexical, for `let`, `match` and `cases` alike. A name in the body, nested quotations included, is replaced by its value before the body runs, so a returned quotation keeps it and called definitions never see it:
+
+```joy
+DEFINE adder == [k] [[k +]] let.
+10 adder.              (* -> [10 +] *)
+```
+
+An inner literal `let`, `match` or `cases` that binds the same name shadows it in its own body. For the symbol itself, write `"n" intern`: `[n] first` inside the body gives the value.
+
 ## Pattern Matching
 
 Pattern matching enables destructuring and dispatch based on value structure:

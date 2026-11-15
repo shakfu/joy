@@ -392,7 +392,9 @@ void while_(pEnv env)
 
 /**
 Q2  OK  2390  let  :  X1 X2 ... Xn [name1 name2 ... namen] [body]  ->  result
-Binds n values from the stack to names, executes body, restores original bindings.
+Binds n values from the stack to names and executes body. Scope is lexical:
+names in body, nested quotations included, are replaced by their values first.
+For the symbol itself, write "name" intern.
 Names are bound in reverse order: name1 gets X1 (deepest), namen gets Xn (top).
 
 Example:
@@ -401,7 +403,7 @@ Example:
 */
 void let_(pEnv env)
 {
-    Index cur;
+    Index cur, body;
     int num_names = 0, depth = 0, i;
     int* syms;
 
@@ -422,20 +424,17 @@ void let_(pEnv env)
     if (depth < num_names)
         execerror(env, "a value for each name", "let");
 
-    /* Reserve nodes first: a GC would move the indices read below */
-    ensure_capacity(env, BIND_NODES(num_names));
-    Index body = nodevalue(env->stck).lis;
-    Index names = nodevalue(nextnode1(env->stck)).lis;
-    env->stck = nextnode2(env->stck); /* pop both quotations */
-
     if (num_names == 0) {
+        body = nodevalue(env->stck).lis;
+        env->stck = nextnode2(env->stck); /* pop both quotations */
         exec_term(env, body);
         return;
     }
     if ((syms = malloc(num_names * sizeof(int))) == 0)
         execerror(env, "memory", "let");
-    for (i = 0, cur = names; cur; cur = nextnode1(cur))
+    cur = nodevalue(nextnode1(env->stck)).lis;
+    for (i = 0; cur; cur = nextnode1(cur))
         syms[i++] = nodevalue(cur).ent;
-    exec_with_bindings(env, syms, num_names, body);
+    exec_substituted(env, syms, num_names, 1);
 }
 

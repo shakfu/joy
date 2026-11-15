@@ -669,9 +669,7 @@ void SetNormal(void);
 /* symbol.c */
 int lookup(pEnv env, char* name);
 int enteratom(pEnv env, char* name);
-/* Nodes exec_with_bindings allocates; reserve them with ensure_capacity */
-#define BIND_NODES(n) (2 * (n) + 1)
-void exec_with_bindings(pEnv env, int* syms, int n, Index body);
+void exec_substituted(pEnv env, int* syms, int n, int gap);
 int compound_def(pEnv env, int ch);
 /* undefs.c */
 void hide_inner_modules(pEnv env, int flag);

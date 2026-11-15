@@ -246,12 +246,14 @@ static int pattern_nodes(pEnv env, Index p)
 
 /*
  * Nodes to reserve before matching patterns of p nodes: each pattern node
- * creates at most one tail list and one binding, which is pushed and bound.
+ * creates at most one tail list and one binding, which is pushed. One more
+ * node pushes the action.
  */
-#define MATCH_NODES(p) (2 * (p) + BIND_NODES(p) + 1)
+#define MATCH_NODES(p) (3 * (p) + 2)
 
 /*
- * Push the matched values, then bind them for the duration of action.
+ * Push the matched values and the action, then execute the action with the
+ * pattern variables replaced by the values.
  */
 static void exec_matched(pEnv env, Binding* bindings, int num_bindings,
                          Index action)
@@ -269,13 +271,15 @@ static void exec_matched(pEnv env, Binding* bindings, int num_bindings,
         syms[i] = bindings[i].sym_index;
         env->stck = newnode2(env, bindings[i].value, env->stck);
     }
-    exec_with_bindings(env, syms, num_bindings, action);
+    env->stck = LIST_NEWNODE(action, env->stck);
+    exec_substituted(env, syms, num_bindings, 0);
 }
 
 /**
 Q2  OK  2395  match  :  X [pattern] [action]  ->  result | false
 Pattern matching combinator. If X matches pattern, binds pattern variables
 and executes action, pushing the result. If no match, pushes false.
+Scope is lexical, as in let.
 
 Patterns:
   - Literals (0, "hi", true): match exact value
@@ -330,6 +334,7 @@ Q2  OK  2396  cases  :  X [[pat1] [act1]] [[pat2] [act2]] ...  ->  result
 Multi-pattern dispatch combinator. Tries each pattern in order against X.
 Executes the action of the first matching pattern.
 Errors with "no matching pattern" if no pattern matches.
+Scope is lexical, as in let.
 
 Example:
   DEFINE fact == [[[0] [pop 1]] [[n] [n 1 - fact n *]]] cases.

@@ -8,6 +8,8 @@
 
 - [ ] **include in joy_eval_string** - An included file is read after the rest of the string: the string is in the pushback, which `getch` reads first. Documented in `joy.h`; `joy_load_stdlib` and `joy_eval_file` are not affected.
 
+- [x] **let scope is dynamic** - `let`, `match` and `cases` bindings overwrote the global symbol table entry until the body returned (`symbol.c:251`, `combinators.c:404`). Called definitions saw them: with `DEFINE ff == vv 1 +.`, `5 [vv] [ff] let` gave 6. A quotation that escaped the body lost the binding: `5 [vv] [[vv]] let i` pushed nothing, since `undeferror` is off by default (`interp.c:359`). Done: all three now substitute values into the body (lexical scope); see `doc/dev/lexical-let.md`.
+
 - [ ] **Warnings bypass on_error** - `warning: overwriting inbuilt` and `warning: empty compound definition` (`symbol.c:133, 198`), the shell-command warning (`scan.c:97`) and `exec_term`'s bad-node message (`interp.c:349`) write to stderr directly.
 
 - [ ] **Binary output through write_string** - `write_string` takes a C string, so `fwrite` to `stdout` under a callback stops at the first NUL byte (`iolib.c` `joy_fwrite`). A length-taking callback would fix it; it changes `JoyIO`.

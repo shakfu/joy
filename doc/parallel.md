@@ -292,7 +292,7 @@ Results match the sequential combinator. These operations run, but force a seque
 
 | Operation | Reason |
 |-----------|--------|
-| `assign`, `unassign`, `let`, `match`, `cases`, new symbols | The symbol table is shared |
+| `assign`, `unassign`, new symbols | The symbol table is shared |
 | Output, `system`, `include`, `get`, `ffi`, `ffi-call`, file builtins | Shared state; task order is not program order |
 | `body`, `helpdetail` | Symbol bodies live in the root memory |
 | `localtime`, `gmtime` | The C functions return a shared static buffer |

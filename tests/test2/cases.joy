@@ -128,3 +128,15 @@ DEFINE double_list ==
 (* Test 25: Nested list destructuring *)
 [] unstack.
 [[1 2] [3 4]] [[[[a b]] [a first b first +]]] cases 4 equal.
+
+(* An inner case pattern shadows an outer let name: no pinning *)
+[] unstack.
+1 [n] [7 [[[0] [0]] [[n] [n]]] cases] let 7 equal.
+
+(* An outer name stays visible in an action that does not rebind it *)
+[] unstack.
+1 [n] [7 [[[0] [0]] [[k] [k n +]]] cases] let 8 equal.
+
+(* Lexical scope: an escaping quotation keeps the binding *)
+[] unstack.
+5 [[[c] [[c]]]] cases i 5 equal.

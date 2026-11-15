@@ -201,91 +201,250 @@ int compound_def(pEnv env, int ch)
     return ch;
 }
 
-/* A binding frame, kept until the bindings are undone */
-typedef struct BindFrame {
-    int* syms;    /* bound symbol table indices (owned) */
-    Entry* saved; /* entries before binding; bodies are kept on the dump */
-    int n;
-    int depth;    /* dump length before the frame's dump node was pushed */
-} BindFrame;
+/*
+ * Lexical bindings for let, match and cases: the body is copied with each
+ * bound name replaced by its value. Names that an inner literal let, match
+ * or cases rebinds are shadowed in that inner body. The symbol table is not
+ * written, so bindings never reach called definitions.
+ */
+void let_(pEnv env);
+void match_(pEnv env);
+void cases_(pEnv env);
 
-static int dump_length(pEnv env)
+/* Bound names and values; build 0 only counts nodes */
+typedef struct Subst {
+    const int* syms;
+    const Index* vals;
+    unsigned char* masks; /* one active-name mask per nesting level */
+    int n, build, cells;
+} Subst;
+
+/* Nodes newnode2 allocates for a copy of p */
+static int node_cells(pEnv env, Index p)
 {
-    int n = 0;
-    Index p;
+    int size;
 
-    for (p = env->dump; p; p = nextnode1(p))
-        n++;
-    return n;
+    if (nodetype(p) != STRING_ && nodetype(p) != BIGNUM_)
+        return 1;
+    size = env->memory[p].len + 1 - (int)sizeof(Types);
+    return size > 0 ? 1 + (size + (int)sizeof(Node) - 1) / (int)sizeof(Node) : 1;
 }
 
-/*
- * Restore the entries saved by exec_with_bindings and free the frame. On an
- * error the dump may hold frames of unfinished combinators above this one.
- */
-static void unbind(pEnv env, void* arg)
+/* Deepest list nesting below p */
+static int list_depth(pEnv env, Index p)
 {
-    BindFrame* f = arg;
-    Entry ent;
-    Index p;
+    int d, max = 0;
+
+    for (; p; p = nextnode1(p))
+        if (nodetype(p) == LIST_ && (d = 1 + list_depth(env, nodevalue(p).lis)) > max)
+            max = d;
+    return max;
+}
+
+/* p starts a literal [binders] [body] let or [pattern] [action] match */
+static int is_pair_binder(pEnv env, Index p)
+{
+    Index q;
+
+    if (nodetype(p) != LIST_ || !(q = nextnode1(p)) || nodetype(q) != LIST_)
+        return 0;
+    q = nextnode1(q);
+    return q && nodetype(q) == ANON_FUNCT_
+        && (nodevalue(q).proc == let_ || nodevalue(q).proc == match_);
+}
+
+/* p starts a literal [[[pattern] [action]] ...] cases */
+static int is_cases_binder(pEnv env, Index p)
+{
+    Index q;
+
+    if (nodetype(p) != LIST_ || !(q = nextnode1(p)))
+        return 0;
+    return nodetype(q) == ANON_FUNCT_ && nodevalue(q).proc == cases_;
+}
+
+/* p is a [pattern] [action] ... case */
+static int is_case(pEnv env, Index p)
+{
+    return p && nodetype(p) == LIST_ && nextnode1(p) && nodetype(nextnode1(p)) == LIST_;
+}
+
+static int any_active(const Subst* s, const unsigned char* act)
+{
     int i;
 
-    while (dump_length(env) > f->depth + 1)
-        POP(env->dump);
-    p = nodevalue(env->dump).lis; /* saved bodies, last symbol first */
-    for (i = f->n - 1; i >= 0; i--, p = nextnode1(p)) {
-        ent = f->saved[i];
-        ent.u.body = nodevalue(p).lis;
-        vec_at(env->symtab, f->syms[i]) = ent;
+    for (i = 0; i < s->n; i++)
+        if (act[i])
+            return 1;
+    return 0;
+}
+
+/* The value bound to p, or 0; duplicate names resolve to the first */
+static Index bound_value(pEnv env, const Subst* s, const unsigned char* act, Index p)
+{
+    int i;
+
+    if (nodetype(p) != USR_)
+        return 0;
+    for (i = 0; i < s->n; i++)
+        if (act[i] && s->syms[i] == nodevalue(p).ent)
+            return s->vals[i];
+    return 0;
+}
+
+/* Switch off in m every name that occurs in binders, nested lists included */
+static void shadow(pEnv env, const Subst* s, unsigned char* m, Index binders)
+{
+    int i;
+
+    for (; binders; binders = nextnode1(binders))
+        if (nodetype(binders) == LIST_)
+            shadow(env, s, m, nodevalue(binders).lis);
+        else if (nodetype(binders) == USR_)
+            for (i = 0; i < s->n; i++)
+                if (s->syms[i] == nodevalue(binders).ent)
+                    m[i] = 0;
+}
+
+/* The mask for a body nested at level, with binders shadowed */
+static unsigned char* inner_mask(pEnv env, const Subst* s, const unsigned char* act,
+                                 int level, Index binders)
+{
+    unsigned char* m = s->masks + (size_t)(level + 1) * s->n;
+
+    memcpy(m, act, s->n);
+    shadow(env, s, m, binders);
+    return m;
+}
+
+/* Append a copy of src, or a list node holding lis */
+static void emit(pEnv env, Subst* s, Index* head, Index* tail, Index src, int is_list,
+                 Index lis)
+{
+    Index q;
+
+    if (!s->build) {
+        s->cells += is_list ? 1 : node_cells(env, src);
+        return;
     }
-    POP(env->dump);
-    free(f->syms);
-    free(f->saved);
+    q = is_list ? LIST_NEWNODE(lis, 0) : newnode2(env, src, 0);
+    if (*tail)
+        env->memory[*tail].next = q;
+    else
+        *head = q;
+    *tail = q;
+}
+
+static Index subst(pEnv env, Index p, Subst* s, const unsigned char* act, int level);
+
+/* Copy a cases list: in each case, the pattern shadows the action */
+static Index subst_cases(pEnv env, Index p, Subst* s, const unsigned char* act, int level)
+{
+    Index head = 0, tail = 0, chead, ctail, c, q;
+
+    if (!any_active(s, act))
+        return s->build ? p : 0;
+    for (; p; p = nextnode1(p)) {
+        if (nodetype(p) != LIST_ || !is_case(env, c = nodevalue(p).lis)) {
+            q = nodetype(p) == LIST_ ? subst(env, nodevalue(p).lis, s, act, level + 1) : 0;
+            emit(env, s, &head, &tail, p, nodetype(p) == LIST_, q);
+            continue;
+        }
+        chead = ctail = 0;
+        emit(env, s, &chead, &ctail, 0, 1, nodevalue(c).lis);
+        q = subst(env, nodevalue(nextnode1(c)).lis, s,
+                  inner_mask(env, s, act, level + 1, nodevalue(c).lis), level + 2);
+        emit(env, s, &chead, &ctail, 0, 1, q);
+        q = subst(env, nextnode1(nextnode1(c)), s, act, level + 1);
+        if (s->build && ctail)
+            env->memory[ctail].next = q;
+        emit(env, s, &head, &tail, 0, 1, chead);
+    }
+    return head;
 }
 
 /*
- * Bind syms[0..n-1] to the top n stack values (the top value binds
- * syms[n-1]) and pop them, execute body, then restore the previous entries,
- * also when an error unwinds through body. Takes ownership of the malloc'd
- * syms. The caller must have reserved BIND_NODES(n) nodes, so that no GC
- * moves body or the values while they are held here.
- *
- * Bindings are GC roots, like assigned variables. Saved bodies go on the dump
- * so that a GC during body updates them.
+ * Copy list p with active bound names replaced by their values. Sublists
+ * without active names are shared. The caller reserves the counted nodes,
+ * so no GC moves an index held here.
  */
-void exec_with_bindings(pEnv env, int* syms, int n, Index body)
+static Index subst(pEnv env, Index p, Subst* s, const unsigned char* act, int level)
 {
-    BindFrame f;
-    Entry ent;
-    Index saved_bodies = 0;
+    Index head = 0, tail = 0, v, q;
+
+    if (!any_active(s, act))
+        return s->build ? p : 0;
+    for (; p; p = nextnode1(p)) {
+        if (is_pair_binder(env, p)) {
+            emit(env, s, &head, &tail, 0, 1, nodevalue(p).lis);
+            q = nodevalue(p).lis;
+            p = nextnode1(p);
+            q = subst(env, nodevalue(p).lis, s, inner_mask(env, s, act, level, q), level + 1);
+            emit(env, s, &head, &tail, 0, 1, q);
+        } else if (is_cases_binder(env, p)) {
+            q = subst_cases(env, nodevalue(p).lis, s, act, level);
+            emit(env, s, &head, &tail, 0, 1, q);
+        } else if ((v = bound_value(env, s, act, p)) != 0)
+            emit(env, s, &head, &tail, v, 0, 0);
+        else if (nodetype(p) == LIST_) {
+            q = subst(env, nodevalue(p).lis, s, act, level + 1);
+            emit(env, s, &head, &tail, 0, 1, q);
+        } else
+            emit(env, s, &head, &tail, p, 0, 0);
+    }
+    return head;
+}
+
+/* Fill vals from the stack; return the node below the values */
+static Index read_values(pEnv env, Index* vals, int n, int gap)
+{
+    Index cur = nextnode1(env->stck);
     int i;
 
-#if defined(JOY_PARALLEL) && defined(NOBDW)
-    if (env->parent_memory)
-        free(syms); /* PARALLEL_UNSAFE below does not return */
-#endif
-    PARALLEL_UNSAFE(env);
-    f.syms = syms;
-    f.n = n;
-    f.saved = malloc(n * sizeof(Entry));
-    if (!f.saved) {
+    for (i = 0; i < gap; i++)
+        cur = nextnode1(cur);
+    for (i = n - 1; i >= 0; i--, cur = nextnode1(cur))
+        vals[i] = cur;
+    return cur;
+}
+
+/*
+ * The stack holds a list node with the body, gap other nodes, then n values;
+ * the top value binds syms[n-1]. Pop them all and execute the body with the
+ * names replaced by the values. Takes ownership of the malloc'd syms.
+ */
+void exec_substituted(pEnv env, int* syms, int n, int gap)
+{
+    Subst s;
+    Index* vals;
+    Index below, body;
+    int depth;
+
+    depth = list_depth(env, nodevalue(env->stck).lis);
+    vals = malloc(n * sizeof(Index));
+    s.masks = malloc((size_t)(depth + 2) * n);
+    if (!vals || !s.masks) {
         free(syms);
+        free(vals);
+        free(s.masks);
         execerror(env, "memory", "bindings");
     }
-    for (i = 0; i < n; i++) {
-        f.saved[i] = vec_at(env->symtab, syms[i]);
-        saved_bodies = LIST_NEWNODE(f.saved[i].u.body, saved_bodies);
-    }
-    f.depth = dump_length(env);
-    env->dump = LIST_NEWNODE(saved_bodies, env->dump);
-    for (i = n - 1; i >= 0; i--) {
-        ent = f.saved[i];
-        ent.is_user = ent.is_root = 1;
-        ent.u.body = newnode2(env, env->stck, 0);
-        vec_at(env->symtab, syms[i]) = ent;
-        env->stck = nextnode1(env->stck);
-    }
-    env->variable_busy = 1; /* make scan_roots copy the bindings */
-    exec_term_protected(env, body, unbind, &f);
-    unbind(env, &f);
+    memset(s.masks, 1, n);
+    s.syms = syms;
+    s.vals = vals;
+    s.n = n;
+
+    /* Count, reserve, then re-read the indices: the reservation may GC */
+    read_values(env, vals, n, gap);
+    s.build = s.cells = 0;
+    subst(env, nodevalue(env->stck).lis, &s, s.masks, 0);
+    ensure_capacity(env, s.cells);
+    below = read_values(env, vals, n, gap);
+    s.build = 1;
+    body = subst(env, nodevalue(env->stck).lis, &s, s.masks, 0);
+    env->stck = below;
+    free(syms);
+    free(vals);
+    free(s.masks);
+    exec_term(env, body);
 }
