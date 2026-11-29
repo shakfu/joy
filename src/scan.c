@@ -5,6 +5,7 @@
  *  date    : 10/11/24
  */
 #include "globals.h"
+#include <errno.h>
 #include <stdarg.h>
 
 static struct keys {
@@ -642,10 +643,9 @@ start:
                 env->dbl = strtod(&vec_at(env->string, 0), &ptr);
                 env->scanner.sym = FLOAT_;
             } else {
-                if (sign == '-')
-                    env->num = strtoll(&vec_at(env->string, 1), &ptr, 0);
-                else
-                    env->num = strtoll(&vec_at(env->string, 0), &ptr, 0);
+                /* ERANGE, not num == MAXINT_: maxint itself is a valid literal. */
+                errno = 0;
+                env->num = strtoll(&vec_at(env->string, 0), &ptr, 0);
                 /* `1e3` is a float; strtoll stops at the `e`. */
                 end = ptr;
                 if (*ptr == 'e' || *ptr == 'E')
@@ -653,12 +653,10 @@ start:
                 if (end > ptr) {
                     ptr = end;
                     env->scanner.sym = FLOAT_;
-                } else if (env->num == MAXINT_) {
+                } else if (errno == ERANGE) {
                     env->dbl = strtod(&vec_at(env->string, 0), &ptr);
                     env->scanner.sym = FLOAT_;
                 } else {
-                    if (sign == '-')
-                        env->num = -env->num;
                     env->scanner.sym = INTEGER_;
                 }
             }

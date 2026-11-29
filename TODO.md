@@ -55,6 +55,10 @@
 
 ## Low
 
+- [ ] **sql writes** - `sql` (`session.c`) passes any statement to SQLite, writes and `DROP` included; its doc says "query". `sqlite3_stmt_readonly` would reject writes.
+
+- [ ] **Sessions on MSVC** - `session.c` uses `open_memstream` and `fmemopen`, which MSVC lacks. `JOY_SESSION` is not guarded for MSVC, and CI builds sessions only on Ubuntu.
+
 - [ ] **GC stress runtime** - Under `-DJOY_GC_STRESS=ON`, `test2_dict_gc` takes 900 s and `parallel_semantics` 250 s; everything else finishes in seconds. The `gc-stress` CI job skips both.
 
 - [ ] **Compare** - Orders `FILE_`/`DICT_` pointers with `<` (`builtin_macros.h:280-289`). UB by C11 6.5.8p5, benign on flat-memory targets; compare via `uintptr_t`.

@@ -62,6 +62,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The tree-sitter grammar disagreed with `scan.c`**, so `joy-lsp` and REPL highlighting reported errors in valid code. It now accepts exponent floats, hex integers, decimal and unknown escapes, dictionary literals, `END` and an implicit end before a library keyword, `MODULE name`, `$` mid-line, and symbols with any character `scan.c` allows. Block comments no longer nest, matching `scan.c`. Of the 320 `.joy` files in `lib/`, `tests/` and `examples/`, 5 still fail to parse: stdin data, embedded Lisp and deliberate syntax errors.
 
+- **`maxint` and `-maxint - 1` could not be written as integer literals.** `strtoll` saturates on overflow, and the scanner took any result equal to `maxint` as overflow, so `9223372036854775807` read as a float. A negative literal was parsed without its sign and negated, so the minimum also overflowed. Overflow is now detected with `ERANGE`.
+
 - **`1e3` read as `1` and the symbol `e3`.** `strtoll` stopped at the `e`, and `undeferror` is off by default, so `1e30 .` printed `1` without an error. A float literal needed a point: `1.0e3`.
 
 - **`fread` and `undefs` wrote into the freed arena after a collection.** `fread` stored each new node with `DMP1 = INTEGER_NEWNODE(...)`; C does not order the target address before the call, so the store could go to the old arena, and `fread` returned `[]`. `undefs` held a pointer into the arena across allocations and crashed. Found by running the whole suite under `JOY_GC_STRESS`; the `gc-stress` CI job now runs every test2 and parallel test except the two slow ones.
