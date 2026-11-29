@@ -148,12 +148,12 @@ endif()
 
 # Tree-sitter-joy grammar
 add_library(tree-sitter-joy STATIC
-  ext/tree-sitter-joy/parser.c
-  ext/tree-sitter-joy/scanner.c
+  tree-sitter-joy/src/parser.c
+  tree-sitter-joy/src/scanner.c
 )
 target_include_directories(tree-sitter-joy PUBLIC
   ext/tree-sitter/include
-  ext/tree-sitter-joy
+  tree-sitter-joy/src
 )
 target_link_libraries(tree-sitter-joy PUBLIC tree-sitter)
 if(NOT MSVC)

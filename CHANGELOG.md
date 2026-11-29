@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.46]
+
 ### Added
 
 - `doc/dev/memory-rules.md`: the rules C code must follow to keep node indices, strings, dictionaries and runtime bindings valid across collections.
@@ -48,6 +50,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - 62 previously unregistered test2 files, the parallel tests (through the assertion runner) and the session scripts run under ctest.
 
+- The grammar builds from `tree-sitter-joy/src`; the copy in `ext/tree-sitter-joy` is removed. A regenerated parser used to be ignored until copied.
+
 ### Removed
 
 - The build-time output targets in `tests/test2` and `tests/test4`. They wrote `.out` files to the build directory that nothing read.
@@ -56,7 +60,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The tree-sitter grammar disagreed with `scan.c`**, so `joy-lsp` and REPL highlighting reported errors in valid code. It now accepts exponent floats, hex integers, decimal and unknown escapes, dictionary literals, `END` and an implicit end before a library keyword, `MODULE name`, `$` mid-line, and symbols with any character `scan.c` allows. Block comments no longer nest, matching `scan.c`. Of the 320 `.joy` files in `lib/`, `tests/` and `examples/`, 5 still fail to parse: stdin data, embedded Lisp and deliberate syntax errors.
+
 - **`1e3` read as `1` and the symbol `e3`.** `strtoll` stopped at the `e`, and `undeferror` is off by default, so `1e30 .` printed `1` without an error. A float literal needed a point: `1.0e3`.
+
+- **`fread` and `undefs` wrote into the freed arena after a collection.** `fread` stored each new node with `DMP1 = INTEGER_NEWNODE(...)`; C does not order the target address before the call, so the store could go to the old arena, and `fread` returned `[]`. `undefs` held a pointer into the arena across allocations and crashed. Found by running the whole suite under `JOY_GC_STRESS`; the `gc-stress` CI job now runs every test2 and parallel test except the two slow ones.
 
 - **NaN printed as `-nan` or `nan` depending on how it was computed.** IEEE 754 leaves the sign of a NaN result unspecified. On x86, `inf inf -` at run time sets it; glibc prints it, macOS does not. A compiled program could print `nan` where the interpreter printed `-nan`. Every NaN now prints as `nan`.
 

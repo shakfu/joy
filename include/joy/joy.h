@@ -21,7 +21,7 @@ extern "C" {
  */
 /* Single source of the version: CMakeLists.txt reads these three lines. */
 #define JOY_VERSION_MAJOR 1
-#define JOY_VERSION_MINOR 45
+#define JOY_VERSION_MINOR 46
 #define JOY_VERSION_PATCH 0
 #define JOY_VERSION_STR_(x) #x
 #define JOY_VERSION_XSTR_(x) JOY_VERSION_STR_(x)
@@ -83,7 +83,7 @@ typedef struct JoyConfig {
 const char* joy_result_string(JoyResult result);
 
 /*
- * Get the library version string (e.g., "Joy 1.45.0").
+ * Get the library version string (e.g., "Joy 1.46.0").
  */
 const char* joy_version(void);
 

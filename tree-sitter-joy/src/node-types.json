@@ -5,6 +5,11 @@
     "fields": {}
   },
   {
+    "type": "cons_operator",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "definition",
     "named": true,
     "fields": {
@@ -18,6 +23,10 @@
           },
           {
             "type": "character",
+            "named": true
+          },
+          {
+            "type": "dict_literal",
             "named": true
           },
           {
@@ -79,6 +88,99 @@
     }
   },
   {
+    "type": "dict_entry",
+    "named": true,
+    "fields": {
+      "key": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "string",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "boolean",
+            "named": true
+          },
+          {
+            "type": "character",
+            "named": true
+          },
+          {
+            "type": "dict_literal",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "integer",
+            "named": true
+          },
+          {
+            "type": "interpolated_string",
+            "named": true
+          },
+          {
+            "type": "native_matrix",
+            "named": true
+          },
+          {
+            "type": "native_vector",
+            "named": true
+          },
+          {
+            "type": "null",
+            "named": true
+          },
+          {
+            "type": "operator",
+            "named": true
+          },
+          {
+            "type": "quotation",
+            "named": true
+          },
+          {
+            "type": "set_literal",
+            "named": true
+          },
+          {
+            "type": "string",
+            "named": true
+          },
+          {
+            "type": "symbol",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "dict_literal",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "dict_entry",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "library_keyword",
     "named": true,
     "fields": {}
@@ -100,6 +202,22 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "module_declaration",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "symbol",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -159,6 +277,10 @@
         },
         {
           "type": "cons_operator",
+          "named": true
+        },
+        {
+          "type": "dict_literal",
           "named": true
         },
         {
@@ -230,6 +352,10 @@
           "named": true
         },
         {
+          "type": "dict_literal",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -279,6 +405,7 @@
   {
     "type": "source_file",
     "named": true,
+    "root": true,
     "fields": {},
     "children": {
       "multiple": true,
@@ -290,6 +417,10 @@
         },
         {
           "type": "library_keyword",
+          "named": true
+        },
+        {
+          "type": "module_declaration",
           "named": true
         },
         {
@@ -321,6 +452,10 @@
         },
         {
           "type": "character",
+          "named": true
+        },
+        {
+          "type": "dict_literal",
           "named": true
         },
         {
@@ -392,6 +527,10 @@
   },
   {
     "type": "/",
+    "named": false
+  },
+  {
+    "type": ":",
     "named": false
   },
   {
@@ -496,14 +635,11 @@
   },
   {
     "type": "block_comment",
-    "named": true
+    "named": true,
+    "extra": true
   },
   {
     "type": "character",
-    "named": true
-  },
-  {
-    "type": "cons_operator",
     "named": true
   },
   {
@@ -528,7 +664,8 @@
   },
   {
     "type": "line_comment",
-    "named": true
+    "named": true,
+    "extra": true
   },
   {
     "type": "m*",

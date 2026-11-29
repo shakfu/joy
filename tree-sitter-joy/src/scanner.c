@@ -1,17 +1,55 @@
 /**
  * External scanner for Joy language
  * Handles:
- * - Nested block comments (* ... *)
+ * - Block comments (* ... *), not nested
  * - String interpolation $"...${...}..."
+ * - Shell escapes: $ at column 0 (scan.c), to the end of the line
+ * - A zero-width definition end before a library keyword (readterm)
  */
 
 #include "tree_sitter/parser.h"
+#include <string.h>
 #include <wctype.h>
 
 enum TokenType {
   BLOCK_COMMENT,
   INTERPOLATED_STRING,
+  SHELL_ESCAPE,
+  IMPLICIT_END,
+  ERROR_SENTINEL,
 };
+
+// The keywords in scan.c that end a term; END is a terminator token itself.
+static const char *const end_keywords[] = {
+  "LIBRA", "DEFINE", "HIDE", "IN", "MODULE", "PRIVATE", "PUBLIC", "CONST",
+  "INLINE",
+};
+
+// Peeks at the next word without consuming it.
+static bool next_is_end_keyword(TSLexer *lexer) {
+  char word[8];
+  unsigned len = 0;
+
+  lexer->mark_end(lexer);
+  while (lexer->lookahead >= 'A' && lexer->lookahead <= 'Z') {
+    if (len == sizeof word - 1) {
+      return false;
+    }
+    word[len++] = (char)lexer->lookahead;
+    lexer->advance(lexer, false);
+  }
+  word[len] = 0;
+  if (!lexer->eof(lexer) && !iswspace(lexer->lookahead) &&
+      !strchr("\"#'().;[]{}", (int)lexer->lookahead)) {
+    return false;
+  }
+  for (unsigned i = 0; i < sizeof end_keywords / sizeof *end_keywords; i++) {
+    if (strcmp(word, end_keywords[i]) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
 
 void *tree_sitter_joy_external_scanner_create(void) {
   return NULL;
@@ -47,41 +85,24 @@ static bool scan_block_comment(TSLexer *lexer) {
   }
   advance(lexer);
 
-  int depth = 1;
-
-  while (depth > 0 && !lexer->eof(lexer)) {
-    if (lexer->lookahead == '(') {
-      advance(lexer);
-      if (lexer->lookahead == '*') {
-        advance(lexer);
-        depth++;
-      }
-    } else if (lexer->lookahead == '*') {
+  // No nesting: scan.c ends the comment at the first "*)".
+  while (!lexer->eof(lexer)) {
+    if (lexer->lookahead == '*') {
       advance(lexer);
       if (lexer->lookahead == ')') {
         advance(lexer);
-        depth--;
+        return true;
       }
     } else {
       advance(lexer);
     }
   }
 
-  return depth == 0;
+  return false;
 }
 
+// Called after '$"' has been consumed.
 static bool scan_interpolated_string(TSLexer *lexer) {
-  // We expect '$"' at the start
-  if (lexer->lookahead != '$') {
-    return false;
-  }
-  advance(lexer);
-
-  if (lexer->lookahead != '"') {
-    return false;
-  }
-  advance(lexer);
-
   while (!lexer->eof(lexer)) {
     if (lexer->lookahead == '"') {
       advance(lexer);
@@ -152,14 +173,38 @@ bool tree_sitter_joy_external_scanner_scan(
     skip(lexer);
   }
 
+  if (valid_symbols[IMPLICIT_END] && !valid_symbols[ERROR_SENTINEL] &&
+      lexer->lookahead >= 'A' && lexer->lookahead <= 'Z') {
+    lexer->result_symbol = IMPLICIT_END;
+    return next_is_end_keyword(lexer);
+  }
+
   if (valid_symbols[BLOCK_COMMENT] && lexer->lookahead == '(') {
     lexer->result_symbol = BLOCK_COMMENT;
     return scan_block_comment(lexer);
   }
 
-  if (valid_symbols[INTERPOLATED_STRING] && lexer->lookahead == '$') {
-    lexer->result_symbol = INTERPOLATED_STRING;
-    return scan_interpolated_string(lexer);
+  if (lexer->lookahead == '$' &&
+      (valid_symbols[INTERPOLATED_STRING] || valid_symbols[SHELL_ESCAPE])) {
+    bool line_start = lexer->get_column(lexer) == 0;
+    advance(lexer);
+    if (lexer->lookahead == '"') {
+      if (!valid_symbols[INTERPOLATED_STRING]) {
+        return false;
+      }
+      advance(lexer);
+      lexer->result_symbol = INTERPOLATED_STRING;
+      return scan_interpolated_string(lexer);
+    }
+    // Elsewhere, $ is an ordinary symbol.
+    if (!line_start || !valid_symbols[SHELL_ESCAPE]) {
+      return false;
+    }
+    while (!lexer->eof(lexer) && lexer->lookahead != '\n') {
+      advance(lexer);
+    }
+    lexer->result_symbol = SHELL_ESCAPE;
+    return true;
   }
 
   return false;

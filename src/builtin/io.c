@@ -303,8 +303,11 @@ void fread_(pEnv env)
     }
     env->dump1 = LIST_NEWNODE(0, env->dump1);
     count = fread(buf, 1, (size_t)num, nodevalue(env->stck).fil);
-    while (count-- > 0)
-        DMP1 = INTEGER_NEWNODE(buf[count], DMP1);
+    while (count-- > 0) {
+        /* Not `DMP1 = ...`: its arena address may be taken before a GC. */
+        Index temp = INTEGER_NEWNODE(buf[count], DMP1);
+        DMP1 = temp;
+    }
     NULLARY(LIST_NEWNODE, DMP1);
     POP(env->dump1);
     free(buf);

@@ -13,6 +13,9 @@ module.exports = grammar({
   externals: $ => [
     $.block_comment,
     $.interpolated_string,
+    $.shell_escape,
+    $._implicit_end,
+    $._error_sentinel,
   ],
 
   extras: $ => [
@@ -29,15 +32,13 @@ module.exports = grammar({
     _item: $ => choice(
       $.definition,
       $.statement,
+      $.module_declaration,
       $.library_keyword,
       $.shell_escape,
       $.semicolon,
       // Standalone period (end of program)
       '.',
     ),
-
-    // Shell escape: $ command (at start of line)
-    shell_escape: $ => token(seq('$', /[^\n]*/)),
 
     // Library/Module keywords (LIBRA, DEFINE, HIDE, IN, END, MODULE, etc.)
     library_keyword: $ => choice(
@@ -46,19 +47,20 @@ module.exports = grammar({
       'HIDE',
       'IN',
       'END',
-      'MODULE',
       'PRIVATE',
       'PUBLIC',
       'CONST',
       'INLINE',
     ),
 
-    // Definitions: name == body (. or ;)
+    module_declaration: $ => seq('MODULE', field('name', $.symbol)),
+
+    // Definitions: name == body, ended by . ; END or a library keyword
     definition: $ => seq(
       field('name', $.symbol),
       '==',
       optional(field('body', $._body)),
-      choice('.', ';'),
+      choice('.', ';', 'END', $._implicit_end),
     ),
 
     _body: $ => repeat1($._expression),
@@ -66,7 +68,7 @@ module.exports = grammar({
     // A statement is one or more expressions followed by a period
     statement: $ => seq(
       repeat1($._expression),
-      '.',
+      choice('.', 'END'),
     ),
 
     // Expressions
@@ -74,6 +76,7 @@ module.exports = grammar({
       $._literal,
       $.quotation,
       $.set_literal,
+      $.dict_literal,
       $.native_vector,
       $.native_matrix,
       $.symbol,
@@ -91,24 +94,26 @@ module.exports = grammar({
       $.null,
     ),
 
-    integer: $ => token(seq(
+    integer: $ => token(prec(1, seq(
       optional('-'),
-      /[0-9]+/,
-    )),
+      choice(/0[xX][0-9a-fA-F]+/, /[0-9]+/),
+    ))),
 
-    float: $ => token(seq(
+    float: $ => token(prec(1, seq(
       optional('-'),
       /[0-9]+/,
-      '.',
-      /[0-9]+/,
-    )),
+      choice(
+        seq('.', /[0-9]+/, optional(/[eE][+-]?[0-9]+/)),
+        /[eE][+-]?[0-9]+/,
+      ),
+    ))),
 
     character: $ => token(seq(
       "'",
       choice(
-        /[^\\']/,
-        /\\[btnvfr"'\\]/,
-        /\\[0-7]{1,3}/,
+        /[^\\]/,
+        /\\[0-9]{1,3}/,
+        /\\(.|\n)/,
       ),
     )),
 
@@ -116,8 +121,8 @@ module.exports = grammar({
       '"',
       repeat(choice(
         /[^"\\]/,
-        /\\[btnvfr"'\\]/,
-        /\\[0-7]{1,3}/,
+        /\\[0-9]{1,3}/,
+        /\\(.|\n)/,
       )),
       '"',
     )),
@@ -147,6 +152,19 @@ module.exports = grammar({
       '}',
     ),
 
+    // Dictionary literal: {"k": v ...} or the empty {:}
+    dict_literal: $ => seq(
+      '{',
+      choice(':', repeat1($.dict_entry)),
+      '}',
+    ),
+
+    dict_entry: $ => seq(
+      field('key', $.string),
+      ':',
+      field('value', $._expression),
+    ),
+
     // Native vector: v[1 2 3]
     native_vector: $ => seq(
       'v[',
@@ -169,8 +187,8 @@ module.exports = grammar({
 
     _number: $ => choice($.integer, $.float),
 
-    // Symbols (identifiers)
-    symbol: $ => /[a-zA-Z_][a-zA-Z0-9_\-?!]*/,
+    // Symbols: scan.c reads any run outside "#'().;[]{}, plus one .member
+    symbol: $ => /[^\s"#'().;\[\]{}0-9][^\s"#'().;\[\]{}]*(\.[A-Za-z0-9=_\-][^\s"#'().;\[\]{}]*)?/,
 
     // Symbolic operators (non-alphabetic)
     operator: $ => choice(

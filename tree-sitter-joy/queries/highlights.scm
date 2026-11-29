@@ -1,5 +1,6 @@
 ; Keywords
 (library_keyword) @keyword
+"MODULE" @keyword
 
 ; Definition operator
 "==" @keyword.operator

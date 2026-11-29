@@ -339,17 +339,18 @@ Q0  OK  1110  undefs  :  ->  [..]
 */
 void undefs_(pEnv env)
 {
-    int i, j;
+    int i;
     Entry ent;
-    Index* my_dump;
+    Index temp;
 
+    /* Built back to front from the rooted stack top: a pointer into the
+       arena does not survive the collection a STRING_NEWNODE can run. */
     NULLARY(LIST_NEWNODE, 0);
-    my_dump = &nodevalue(env->stck).lis;
-    for (i = 0, j = vec_size(env->symtab); i < j; i++) {
+    for (i = vec_size(env->symtab) - 1; i >= 0; i--) {
         ent = vec_at(env->symtab, i);
         if (ent.name[0] && ent.name[0] != '_' && !ent.u.body) {
-            *my_dump = STRING_NEWNODE(ent.name, 0);
-            my_dump = &nextnode1(*my_dump);
+            temp = STRING_NEWNODE(ent.name, nodevalue(env->stck).lis);
+            nodevalue(env->stck).lis = temp;
         }
     }
 }

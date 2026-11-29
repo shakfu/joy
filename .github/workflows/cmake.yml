@@ -90,8 +90,9 @@ jobs:
       working-directory: build
       run: ctest --output-on-failure
 
-  # A collection at every allocation exposes indices held across one. Only
-  # these tests: others are slow or still fail under it (see TODO.md).
+  # A collection at every allocation exposes indices held across one.
+  # test2_dict_gc and parallel_semantics are skipped: they take 900 s and
+  # 250 s under it (see TODO.md).
   gc-stress:
     name: ubuntu-latest (JOY_GC_STRESS)
     runs-on: ubuntu-latest
@@ -106,7 +107,7 @@ jobs:
 
     - name: Test
       working-directory: build
-      run: ctest --output-on-failure -R "test2_(gc_cases|lazy|json)$"
+      run: ctest -j4 --output-on-failure -R "^(test2_|parallel_)" -E "^(test2_dict_gc|parallel_semantics)$"
 
   # joy-lsp under AddressSanitizer: memory errors in the server only show
   # up reliably with a sanitizer. (The interpreter's conservative GC scans

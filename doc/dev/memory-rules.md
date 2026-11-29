@@ -21,6 +21,10 @@ Testing).
   and parsing (`readterm`, `readfactor`).
 - Keep the value reachable from a root and re-read it after the call.
   Push it on `env->stck`, or use a free `dumpN` slot (`session_diff_`).
+- Do not store an allocating call's result straight into the arena:
+  `DMP1 = INTEGER_NEWNODE(...)` may take the target address before the
+  collection. Assign to a local, then store it. A pointer into the
+  arena (`&nodevalue(n).lis`) is stale for the same reason.
 - `newnode` roots its own `next` argument, and `u.lis` for `LIST_`.
   `LIST_NEWNODE(a, b)` is safe for fresh `a` and `b`. Indices inside
   other payloads are not rooted by `newnode`: build a `LazyData` inside

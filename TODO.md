@@ -16,20 +16,7 @@
 
 - [ ] **LSP positions** - Columns are bytes, sent and received unchanged (`diagnostics.c:29`, `document.c:131, 242`). There is no `positionEncoding` negotiation, so non-ASCII lines are off.
 
-- [ ] **Tree-sitter grammar** - Diverges from `scan.c`:
-  - Unknown escapes: `scan.c` keeps the character; the grammar gives ERROR.
-
-  - Numeric escapes: `scan.c` reads 3 decimal digits; the grammar expects 1-3 octal.
-
-  - `1.5e3`: `scan.c` reads a float; the grammar reads float then symbol `e3`. The grammar also rejects `1e3`, which `scan.c` reads as a float.
-
-  - Hex integers: `scan.c` accepts them (`strtoll` base 0); the grammar does not.
-
-  - `END` ends a definition in `scan.c:17`; the grammar reports MISSING ".".
-
-  - `[IN]`: the grammar accepts it; the runtime rejects it.
-
-- [ ] **Tree-sitter vendoring** - `tree-sitter-joy/src` and `ext/tree-sitter-joy` are identical copies. `CMakeLists.txt:146` builds only `ext/`, so a regenerated grammar is not used until copied.
+- [ ] **Tree-sitter grammar** - `[IN]`: the grammar accepts it; the runtime rejects it. The corpus tests (`tree-sitter test` in `tree-sitter-joy/`) do not run under ctest: they need the tree-sitter CLI.
 
 - [ ] **CI lint** - The `lint` job in `.github/workflows/cmake.yml` cannot fail: `|| echo`, `continue-on-error`, and stderr to `/dev/null`. It checks only the first 20 files. There is no `.clang-format`, and `src/` does not pass the default style (374 diagnostics in `compiler.c` alone), so making it blocking needs a style file and a reformat. `ext/` and the generated parsers should be excluded.
 
@@ -68,7 +55,7 @@
 
 ## Low
 
-- [ ] **GC stress runtime** - Under `-DJOY_GC_STRESS=ON`, `test2_dict_gc` takes 900 s and `parallel_semantics` 250 s; everything else finishes in seconds. A CI stress job would need a longer timeout or to skip both.
+- [ ] **GC stress runtime** - Under `-DJOY_GC_STRESS=ON`, `test2_dict_gc` takes 900 s and `parallel_semantics` 250 s; everything else finishes in seconds. The `gc-stress` CI job skips both.
 
 - [ ] **Compare** - Orders `FILE_`/`DICT_` pointers with `<` (`builtin_macros.h:280-289`). UB by C11 6.5.8p5, benign on flat-memory targets; compare via `uintptr_t`.
 
