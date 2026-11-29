@@ -5,3 +5,9 @@
 *)
 1 float false =.
 1.1 float.
+1e3 1000.0 =.
+-2e-3 -0.002 =.
+[1e3] size 1 =.
+[1e] size 2 =.
+0x1e3 483 =.
+1.0e200 dup * dup - .

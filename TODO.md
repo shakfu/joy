@@ -21,7 +21,7 @@
 
   - Numeric escapes: `scan.c` reads 3 decimal digits; the grammar expects 1-3 octal.
 
-  - `1.5e3`: `scan.c` reads a float; the grammar reads float then symbol `e3`. Neither accepts `1e3`.
+  - `1.5e3`: `scan.c` reads a float; the grammar reads float then symbol `e3`. The grammar also rejects `1e3`, which `scan.c` reads as a float.
 
   - Hex integers: `scan.c` accepts them (`strtoll` base 0); the grammar does not.
 

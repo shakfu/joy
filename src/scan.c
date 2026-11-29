@@ -520,7 +520,7 @@ static int parse_interpolated_string(pEnv env)
 static int my_getsym(pEnv env, int ch)
 {
     static char *exclude = "\"#'().;[]{}", *include = "-=_";
-    char* ptr;
+    char *ptr, *end;
     int i, sign, type;
 
     vec_setsize(env->string, 0);
@@ -646,7 +646,14 @@ start:
                     env->num = strtoll(&vec_at(env->string, 1), &ptr, 0);
                 else
                     env->num = strtoll(&vec_at(env->string, 0), &ptr, 0);
-                if (env->num == MAXINT_) {
+                /* `1e3` is a float; strtoll stops at the `e`. */
+                end = ptr;
+                if (*ptr == 'e' || *ptr == 'E')
+                    env->dbl = strtod(&vec_at(env->string, 0), &end);
+                if (end > ptr) {
+                    ptr = end;
+                    env->scanner.sym = FLOAT_;
+                } else if (env->num == MAXINT_) {
                     env->dbl = strtod(&vec_at(env->string, 0), &ptr);
                     env->scanner.sym = FLOAT_;
                 } else {

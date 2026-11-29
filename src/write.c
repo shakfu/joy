@@ -5,6 +5,9 @@
  */
 #include "globals.h"
 
+/* IEEE 754 leaves the sign of a NaN result unspecified; print `nan`. */
+static double unsigned_nan(double d) { return isnan(d) ? fabs(d) : d; }
+
 /* Print a string literal, in a form that the scanner reads back. */
 static void write_string(pEnv env, const char* ptr, FILE* fp)
 {
@@ -93,7 +96,7 @@ void writefactor(pEnv env, Index n, FILE* fp)
         break;
 
     case FLOAT_:
-        snprintf(buf, BUFFERMAX, "%g", nodevalue(n).dbl); /* exponent char e */
+        snprintf(buf, BUFFERMAX, "%g", unsigned_nan(nodevalue(n).dbl)); /* exponent char e */
         ptr = strchr(buf, '.');               /* locate decimal point */
         if (!ptr) {
             char *exp_ptr = strchr(buf, 'e'); /* locate start of exponent */
@@ -160,7 +163,7 @@ void writefactor(pEnv env, Index n, FILE* fp)
             for (i = 0; i < v->len; i++) {
                 if (i > 0)
                     joy_putc(env, ' ', fp);
-                snprintf(buf, BUFFERMAX, "%g", v->data[i]);
+                snprintf(buf, BUFFERMAX, "%g", unsigned_nan(v->data[i]));
                 /* Ensure decimal point for whole numbers */
                 ptr = strchr(buf, '.');
                 if (!ptr && !strchr(buf, 'e')) {
@@ -184,7 +187,7 @@ void writefactor(pEnv env, Index n, FILE* fp)
                 for (c = 0; c < m->cols; c++) {
                     if (c > 0)
                         joy_putc(env, ' ', fp);
-                    snprintf(buf, BUFFERMAX, "%g", m->data[r * m->cols + c]);
+                    snprintf(buf, BUFFERMAX, "%g", unsigned_nan(m->data[r * m->cols + c]));
                     ptr = strchr(buf, '.');
                     if (!ptr && !strchr(buf, 'e')) {
                         if (isdigit(buf[strlen(buf) - 1]))

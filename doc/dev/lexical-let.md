@@ -1,11 +1,11 @@
 # Lexical scope for let
 
 Design options for making `let`, `match` and `cases` bindings lexical.
-Status: option A implemented for `let`, `match` and `cases`,
-uncommitted on branch `worktree-lexical-let`; `make test` passes
-270/270. TODO.md: "let scope is dynamic".
+Status: option A implemented for `let`, `match` and `cases`, on main
+since `a7c26ac`. TODO.md: "let scope is dynamic". Both open questions
+are closed; see "Resolved questions".
 
-## Dynamic behaviour (main)
+## Dynamic behaviour (before `a7c26ac`)
 
 - Names resolve at read time. `readfactor` (`src/factor.c:85`) turns a
   user name into a symbol table index and a builtin into a function
@@ -204,10 +204,18 @@ Rejected: documenting dynamic scope and enabling `undeferror` in
 bodies. It makes escaping quotations fail loudly, but does not catch
 benefit 2, where no name is undefined.
 
-## Open questions
+## Resolved questions
 
-1. Do embedders rely on callees seeing bindings?
-2. Should `let` reject user-defined names, as it rejects builtins? That
-   removes the benefit 2 failure for library names in a few lines.
-   Local names that a later definition reuses would still need
-   lexical scope.
+1. **Do embedders rely on callees seeing bindings?** Unknowable from
+   the code. The CHANGELOG marks the change as breaking; a tagged
+   release after `1.38` would let embedders pin the old behaviour.
+2. **Should `let` reject user-defined names, as it rejects builtins?**
+   No. Lexical scope already removes the benefit 2 failure:
+   `"x" [newline] [newline putln] let` prints `"x"` and a newline.
+   Rejection would make every new definition a breaking change: a
+   library that adds `n` breaks every `[n] [...] let`, far from the
+   cause. The builtin rejection is not a precedent. `readfactor` turns
+   a builtin into a function pointer, so there is no `USR_` symbol to
+   substitute (`src/builtin/combinators.c:418`). A warning through
+   `on_error` remains possible once warnings use it (TODO.md:
+   "Warnings bypass on_error").
